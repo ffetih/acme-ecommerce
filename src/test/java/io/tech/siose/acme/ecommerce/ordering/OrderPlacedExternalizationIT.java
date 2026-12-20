@@ -66,8 +66,8 @@ class OrderPlacedExternalizationIT {
             consumer.subscribe(List.of(OrderPlaced.TOPIC));
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 consumer.poll(Duration.ofMillis(500)).forEach(received::add);
-                assertThat(received).anySatisfy(r -> assertThat(String.valueOf(r.key()))
-                        .isEqualTo(key));
+                assertThat(received)
+                        .anySatisfy(r -> assertThat(String.valueOf(r.key())).isEqualTo(key));
             });
         }
 
