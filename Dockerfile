@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+# acme-ecommerce image, the same way as identity-provider's and acme-reporting's metrics-api:
+# the jar is built and tested outside Docker (`./mvnw verify`), so the image holds exactly
+# the jar that passed the tests and the build needs no Maven Central.
+# Stage 1 splits the jar into Spring Boot layers; stage 2 runs them on a JRE as a non-root user.
+
+FROM eclipse-temurin:25-jre AS layers
+WORKDIR /workspace
+COPY target/acme-ecommerce-*.jar application.jar
+RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+
+FROM eclipse-temurin:25-jre
+RUN groupadd --system app && useradd --system --gid app --no-create-home app
+WORKDIR /app
+# Least to most frequently changing, so a code change rebuilds only the last layer.
+COPY --from=layers /workspace/extracted/dependencies/ ./
+COPY --from=layers /workspace/extracted/spring-boot-loader/ ./
+COPY --from=layers /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=layers /workspace/extracted/application/ ./
+USER app
+EXPOSE 8085
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+ENTRYPOINT ["java", "-jar", "application.jar"]
