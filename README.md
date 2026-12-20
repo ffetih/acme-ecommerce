@@ -55,7 +55,8 @@ The dealer always comes from the access token (`preferred_username` plus the ten
 ## Run
 
 ```bash
-docker compose up -d          # Postgres 18 on :5434, Kafka 4.4 on :9092
+(cd ../acme-platform && docker compose up -d)   # the shared Kafka, see acme-platform
+docker compose up -d          # Postgres 18 on :5434
 ./mvnw verify                 # Spotless, unit tests, module check, Testcontainers ITs (Docker needed)
 ./scripts/setup-identity.sh   # once: client, roles and dealers in tenant acme (Tenant API)
 ./mvnw spring-boot:run        # :8085; needs identity-provider's issuer reachable

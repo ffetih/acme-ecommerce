@@ -16,6 +16,7 @@ spring:
     username: ${ECOMMERCE_DB_USER:ecommerce}
     password: ${ECOMMERCE_DB_PASSWORD:ecommerce}
   kafka:
+    # acme-platform's broker, shared by all Acme apps
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     # Serialization is left to Spring Modulith's defaults: its JSON message converter turns the
     # event into JSON bytes (Jackson 3) and sends them with a ByteArraySerializer. The key (the

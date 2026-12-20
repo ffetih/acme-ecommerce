@@ -1,6 +1,8 @@
-# Local infrastructure for acme-ecommerce: Postgres and a single Kafka broker.
-#   docker compose up -d                      infrastructure only; run the app from the IDE or ./mvnw
-#   docker compose --profile app up -d        also the app itself, built from the tested jar
+# Local infrastructure for acme-ecommerce: its Postgres. Kafka is shared by all Acme apps and runs
+# in acme-platform, so start that first:
+#   cd ~/dev/acme-platform  && docker compose up -d
+#   cd ~/dev/acme-ecommerce && docker compose up -d                 Postgres; run the app from the IDE or ./mvnw
+#                              docker compose --profile app up -d   also the app, built from the tested jar
 name: acme-ecommerce
 
 services:
@@ -20,56 +22,28 @@ services:
       timeout: 3s
       retries: 30
 
-  # One node that is both controller and broker (KRaft, no ZooKeeper). Two listeners:
-  #   localhost:9092  for the app on your machine (IDE, ./mvnw) and the CLI tools
-  #   kafka:19092     for containers in this compose project (the app profile)
-  kafka:
-    image: apache/kafka:4.4.0
-    environment:
-      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_PORT:-9092},DOCKER://kafka:19092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
-      # One broker, so every internal topic has one replica.
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      # Topics are created by the app (NewTopic beans), not by the first producer.
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-    ports:
-      - "${KAFKA_PORT:-9092}:9092"
-    # No volume: topics live as long as the container. `docker compose stop`/`start` keeps them,
-    # `docker compose down` throws them away (Postgres keeps its data in the pgdata volume).
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
-      retries: 12
-      start_period: 15s
-
   app:
     profiles: [app]
     build: .
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
     environment:
       ECOMMERCE_DB_URL: jdbc:postgresql://postgres:5432/ecommerce
       ECOMMERCE_DB_PASSWORD: ${ECOMMERCE_DB_PASSWORD:-ecommerce}
+      # acme-platform's broker, through the shared network (its second listener)
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       ACME_ISSUER_URI: ${ACME_ISSUER_URI:-http://id.localtest.me:8080/realms/acme}
+    networks: [default, acme]
     extra_hosts:
       - "id.localtest.me:host-gateway"     # the issuer, for discovery and JWKS
     ports:
       - "${ECOMMERCE_PORT:-8085}:8085"
+
+networks:
+  # Created by acme-platform; joined, not owned.
+  acme:
+    external: true
 
 volumes:
   pgdata:

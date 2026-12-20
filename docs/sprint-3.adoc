@@ -2,6 +2,11 @@
 :toc:
 :icons: font
 
+NOTE: Since this sprint, Kafka has moved to its own repository,
+https://github.com/ffetih/acme-platform[acme-platform], shared by every Acme app. Start it first
+(`docker compose up -d` there), and run the `docker compose exec kafka …` commands below from
+`~/dev/acme-platform`.
+
 == What this sprint builds
 
 Until now `OrderPlaced` lived inside the application: `ordering` published it, `invoicing`
