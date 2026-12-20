@@ -17,6 +17,7 @@
         <surefire-plugin.version>3.5.3</surefire-plugin.version>
         <spring-boot.version>4.2.1</spring-boot.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <spotless-plugin.version>3.12.0</spotless-plugin.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
     </properties>
@@ -64,6 +65,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <!-- OpenAPI document and Swagger UI, with a PKCE login button -->
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.modulith</groupId>
