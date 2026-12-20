@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 @DisplayName("DealerResolver takes the dealer from the token and requires this app's customer role")
-class DealerResolverTest {
+public class DealerResolverTest {
 
     private final DealerResolver resolver = new DealerResolver("ecommerce.");
 
