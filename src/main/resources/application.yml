@@ -1,0 +1,31 @@
+server:
+  port: 8085
+
+acme:
+  issuer-uri: ${ACME_ISSUER_URI:http://id.localtest.me:8080/realms/acme}
+  # Only tokens issued to these clients (azp) are accepted.
+  allowed-clients: ${ECOMMERCE_ALLOWED_CLIENTS:acme-ecommerce}
+  # A dealer of customer DNN needs the tenant role ecommerce.dnn to order.
+  customer-role-prefix: ecommerce.
+
+spring:
+  application:
+    name: acme-ecommerce
+  datasource:
+    url: ${ECOMMERCE_DB_URL:jdbc:postgresql://localhost:5434/ecommerce}
+    username: ${ECOMMERCE_DB_USER:ecommerce}
+    password: ${ECOMMERCE_DB_PASSWORD:ecommerce}
+  modulith:
+    events:
+      jdbc:
+        # Creates the event_publication table (the outbox) if it is missing.
+        schema-initialization:
+          enabled: true
+      # Publications that are still incomplete at startup are delivered again.
+      republish-outstanding-events-on-restart: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, modulith
