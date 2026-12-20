@@ -24,6 +24,19 @@ spring:
       # Publications that are still incomplete at startup are delivered again.
       republish-outstanding-events-on-restart: true
 
+springdoc:
+  # Only the business API, not actuator.
+  paths-to-match: /v1/**
+  swagger-ui:
+    # "Authorize" logs in through identity-provider with Authorization Code + PKCE (a public client,
+    # no secret in the browser). Redirect: http://localhost:8085/swagger-ui/oauth2-redirect.html
+    oauth:
+      client-id: ${ECOMMERCE_SWAGGER_CLIENT_ID:acme-ecommerce}
+      use-pkce-with-authorization-code-grant: true
+      scopes: openid
+    # Keeps the token across a page reload while you try things (browser local storage, dev only).
+    persist-authorization: true
+
 management:
   endpoints:
     web:

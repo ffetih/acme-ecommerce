@@ -62,7 +62,9 @@ public class SecurityConfiguration {
         // Left on, it answers an anonymous POST with 403 before authentication can say 401.
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health")
+                // The API description and Swagger UI are public; every API call still needs a token.
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                "/actuator/health", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
