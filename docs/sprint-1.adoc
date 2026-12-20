@@ -100,4 +100,4 @@ orders through the API needs a dealer token, which comes in Sprint 2.
   `ecommerce.dnn` / `ecommerce.nst` and dealer users (a `setup.sh` like acme-portal's).
 * Swagger UI with login through identity-provider (PKCE). This needs identity-provider to
   set Keycloak *Web Origins* for `PUBLIC_PKCE` clients: a small PR there first.
-* Dockerfile from the tested jar and a CI workflow, as in acme-reporting.
+* A CI workflow. (The Dockerfile moved to Sprint 3, next to Kafka.)

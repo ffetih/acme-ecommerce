@@ -1,0 +1,144 @@
+= Sprint 2 – Real dealers, real tokens: Swagger UI with PKCE
+:toc:
+:icons: font
+
+== What this sprint builds
+
+Sprint 1 proved the flow with test tokens. Now a real dealer logs in through identity-provider
+and orders from Swagger UI. Nothing in the modules changes: the dealer still comes from the token.
+
+[source]
+----
+ browser: Swagger UI                    identity-provider (Keycloak, realm acme)        acme-ecommerce :8085
+ http://localhost:8085                  http://id.localtest.me:8080
+   │ 1 Authorize ──────────────────────►  /auth  (code_challenge = SHA-256(verifier))
+   │                                      login page: dnn-34-0012 / password
+   │ 2 ◄── redirect to /swagger-ui/oauth2-redirect.html?code=…
+   │ 3 POST /token  code + code_verifier ─►  (cross-origin call from the browser:
+   │   ◄── access token                       Keycloak must answer with CORS headers)
+   │ 4 GET /v1/catalog  Authorization: Bearer … ───────────────────────────────────────►  issuer, signature,
+   │   ◄────────────────────────────────────────────────────────────────────────────────  azp, role, dealer
+----
+
+Three ideas to take away:
+
+. *A browser app is a public client.* Anything shipped to the browser can be read, so there is
+  no client secret. PKCE replaces it: the app proves in step 3 that it is the same app that
+  started step 1, by showing the `code_verifier` whose hash it sent first. A stolen code alone
+  is useless.
+. *CORS is the browser's rule, not the server's.* In step 3 the page on `localhost:8085` calls
+  `id.localtest.me:8080`. The browser sends the request but hides the answer unless Keycloak
+  replies with `Access-Control-Allow-Origin: http://localhost:8085`. Keycloak only does that
+  for origins in the client's *Web Origins*. identity-provider now sets `+` for every
+  `PUBLIC_PKCE` client: "the origins of my redirect URIs", nothing more. Grafana in
+  acme-reporting never needed this, because its token call happens server-side.
+. *Opening the docs does not open the API.* `/swagger-ui/**` and `/v3/api-docs/**` are public;
+  `/v1/**` still needs a token. `OpenApiIT` pins all three.
+
+== Step 0 – identity-provider with Web Origins
+
+This sprint needs the identity-provider change "Give public clients Web Origins for browser
+token calls" merged and deployed (CI builds the image, Argo CD rolls it out). Without it, step 3
+fails, and the browser console (F12) shows:
+
+[source]
+----
+Access to fetch at 'http://id.localtest.me:8080/realms/acme/protocol/openid-connect/token'
+from origin 'http://localhost:8085' has been blocked by CORS policy
+----
+
+== Step 1 – Register the client, roles and dealers
+
+[source,bash]
+----
+export ACME_MANAGEMENT_SECRET=$(grep ^ACME_MANAGEMENT_SECRET ~/dev/acme-portal/.env | cut -d= -f2-)
+./scripts/setup-identity.sh
+----
+
+Expected (the dealers already exist from acme-reporting, so they keep their passwords):
+
+[source]
+----
+1/4 Tenant-management token from http://id.localtest.me:8080/realms/acme ...
+2/4 Client 'acme-ecommerce' (PUBLIC_PKCE) ...
+    created
+3/4 Roles ...
+    + ecommerce.dnn
+    + ecommerce.nst
+4/4 Users ...
+    = dnn-34-0012 (existing password kept)
+    ...
+----
+
+Run it again: everything turns into `=` and "existed". The script is safe to re-run, and
+re-running it after identity-provider is upgraded also gives an older client its Web Origins.
+
+== Step 2 – Start and log in
+
+[source,bash]
+----
+docker compose up -d
+./mvnw spring-boot:run
+----
+
+. Open http://localhost:8085/swagger-ui.html.
+. *Authorize* → `dealer-login (OAuth2, authorizationCode)`. `client_id` is already
+  `acme-ecommerce`, there is no secret field (public client). Tick `openid`, *Authorize*.
+. The Acme login page opens in a new tab. Log in as `dnn-34-0012`. The tab closes and the
+  dialog says *Authorized*.
+
+While you do this, keep F12 → *Network* open and find the `token` request. Look at:
+
+* request header `Origin: http://localhost:8085`,
+* request body: `code_verifier=…` and no secret,
+* response header `Access-Control-Allow-Origin: http://localhost:8085`, the Web Origins at work.
+
+== Step 3 – Order as a dealer
+
+[cols="2,3,3", options="header"]
+|===
+| Call | Input | Expected
+
+| `GET /v1/catalog`
+|
+| 200, six `DNN-…` products, no `NST-…`
+
+| `POST /v1/orders`
+| `{"lines":[{"sku":"DNN-YOG-001","quantity":10},{"sku":"DNN-AYR-001","quantity":24}]}`
+| 201, `Location: /v1/orders/<id>`, `total` 738.00, `dealer` `DNN-34-0012`
+
+| `GET /v1/invoices`
+|
+| 200, an invoice `INV-2026-…` for that order. It is issued *after* the order committed, by
+  the `invoicing` module, a moment later.
+
+| `POST /v1/orders`
+| `{"lines":[{"sku":"NST-WTR-001","quantity":5}]}`
+| 400, `Unknown product: NST-WTR-001`. Another customer's product does not exist for you.
+|===
+
+== Step 4 – The walls
+
+*Logout* in the Authorize dialog, then:
+
+* log in as `nst-35-0004`: `GET /v1/orders` is empty (DNN's orders are invisible), and
+  `GET /v1/orders/<DNN order id>` is 404, not 403, so nobody learns that the id exists;
+* log in as `ops-editor`: every call is 403. It has the role `ecommerce.dnn` but its username is
+  not a dealer code, so `DealerResolver` refuses it.
+
+The second Keycloak login may be skipped: Keycloak still has your session. To switch user, log
+out of Keycloak too, or use a private window.
+
+== Step 5 – CI
+
+`.github/workflows/ci.yml` runs `./mvnw verify` on every push to `main` and every PR: Spotless,
+unit tests, `ModularityTests`, then the Testcontainers ITs (the runner has Docker). The PR page
+shows the check; the run's *Summary* has a *Test results* table and the module diagrams as the
+`spring-modulith-docs` artifact.
+
+== Next: Sprint 3
+
+* `OrderPlaced` leaves the modulith: Spring Modulith *event externalization* to Kafka, still
+  from the outbox, so an event is published only for a committed order.
+* A Dockerfile from the tested jar and a compose service, as in acme-reporting.
+* Then acme-logistic can start listening.
