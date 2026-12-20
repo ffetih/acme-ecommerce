@@ -82,8 +82,10 @@ docker compose up -d
 ----
 
 . Open http://localhost:8085/swagger-ui.html.
-. *Authorize* → `dealer-login (OAuth2, authorizationCode)`. `client_id` is already
-  `acme-ecommerce`, there is no secret field (public client). Tick `openid`, *Authorize*.
+. *Authorize* → `dealer-login (OAuth2, authorizationCode with PKCE)`. `client_id` is already
+  `acme-ecommerce`. Leave `client_secret` *empty*: Swagger UI always shows the field, but a
+  public client has no secret, and PKCE's `code_verifier` takes its place. Tick `openid`,
+  *Authorize*.
 . The Acme login page opens in a new tab. Log in as `dnn-34-0012`. The tab closes and the
   dialog says *Authorized*.
 
