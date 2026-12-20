@@ -15,6 +15,23 @@ spring:
     url: ${ECOMMERCE_DB_URL:jdbc:postgresql://localhost:5434/ecommerce}
     username: ${ECOMMERCE_DB_USER:ecommerce}
     password: ${ECOMMERCE_DB_PASSWORD:ecommerce}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # The routing key (the order id) is the message key: StringSerializer, the default.
+      # The event becomes JSON with Jackson 3.
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      # The broker confirms only after the record is safely written (with one broker: written).
+      acks: all
+      properties:
+        # No __TypeId__ header with our Java class name: consumers in other services read plain JSON.
+        "[spring.json.add.type.headers]": false
+        # With the broker down, give up within ~20 s instead of the defaults (60 s to wait for
+        # metadata, 120 s to deliver). The publication stays incomplete in event_publication and
+        # is sent again later (see republish-outstanding-events-on-restart below).
+        "[max.block.ms]": 10000
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 20000
   modulith:
     events:
       jdbc:
