@@ -35,7 +35,7 @@ after the order commits:
 
 | Topic | Key | Value |
 |---|---|---|
-| `ecommerce.orders` (3 partitions) | order id | `OrderPlaced` as JSON, no type headers |
+| `ecommerce.orders` (3 partitions) | order id | `OrderPlaced` as a JSON object (bind it to your own type; ignore the `__TypeId__` header) |
 
 Delivery is at least once: consumers must be idempotent. The contract only grows: fields are
 added, never renamed or removed.

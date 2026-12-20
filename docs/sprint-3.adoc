@@ -40,7 +40,8 @@ Four ideas to take away:
 
 == The contract
 
-Topic `ecommerce.orders`, 3 partitions, key = order id (string), value = JSON, no type headers:
+Topic `ecommerce.orders`, 3 partitions, key = order id (string), value = the event as a JSON
+object (UTF-8 bytes):
 
 [source,json]
 ----
@@ -69,14 +70,25 @@ What makes it so:
 | `OrderingTopics`
 | `NewTopic` with 3 partitions; the broker has `auto.create.topics.enable=false`
 
+| Spring Modulith's defaults
+| A JSON message converter (Jackson 3) turns the event into bytes, a `ByteArraySerializer` sends
+  them. Nothing to configure, and nothing to add: a second JSON serializer would encode the bytes
+  again, into a base64 string (the first run of the IT caught exactly that).
+
 | `application.yml`
-| `JacksonJsonSerializer` (Jackson 3), `spring.json.add.type.headers: false`, `acks: all`, and
-  short timeouts (`max.block.ms`, `request.timeout.ms`, `delivery.timeout.ms`) so a dead broker
-  shows up in seconds
+| `acks: all`, and short timeouts (`max.block.ms`, `request.timeout.ms`, `delivery.timeout.ms`)
+  so a dead broker shows up in seconds
 
 | `OrderPlacedExternalizationIT`
-| Kafka in Testcontainers: exactly one message for the order, right key, plain JSON, ISO date
+| Kafka in Testcontainers: exactly one message for the order, right key, the value a JSON object
+  (not a string), ISO date
 |===
+
+The converter also adds a header `+__TypeId__+` with the Java class name
+(`io.tech.siose.acme.ecommerce.ordering.OrderPlaced`). It is a Spring convenience, not part of
+the contract: a consumer in another service binds the JSON to its *own* type and ignores the
+header (with Spring Kafka: `spring.json.use.type.headers: false`). Otherwise every consumer would
+need our class on its classpath, and renaming our package would break them.
 
 == Step 1 – Build and test
 
@@ -109,10 +121,10 @@ Terminal 2: start the app (IDE or `./mvnw spring-boot:run`), then in Swagger UI 
 
 [source]
 ----
-Partition:1	NO_HEADERS	19ab00f8-…	{"orderId":"19ab00f8-…","customerCode":"DNN",…}
+Partition:1	__TypeId__:io.tech.siose.acme.ecommerce.ordering.OrderPlaced	19ab00f8-…	{"orderId":"19ab00f8-…","customerCode":"DNN",…}
 ----
 
-`NO_HEADERS`: no `__TypeId__` with a Java class name in it. Place a few more orders and watch
+Partition, the `+__TypeId__+` header, the key, then the JSON. Place a few more orders and watch
 the partition change from order to order. The topic itself:
 
 [source,bash]
