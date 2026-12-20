@@ -1,0 +1,22 @@
+# Local Postgres for acme-ecommerce. The app itself runs from the IDE or with ./mvnw spring-boot:run.
+name: acme-ecommerce
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: ${ECOMMERCE_DB_PASSWORD:-ecommerce}
+    ports:
+      - "${ECOMMERCE_DB_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecommerce -d ecommerce"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
