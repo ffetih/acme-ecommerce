@@ -28,6 +28,18 @@ acme-ecommerce (modulith) ──OrderPlaced──► acme-logistic (microservice
 `ModularityTests` fails the build if a module reaches into another module's `internal`
 package, or if modules depend on each other in a cycle.
 
+## Events on Kafka
+
+`OrderPlaced` is also published to Kafka, from the event publication registry (the outbox),
+after the order commits:
+
+| Topic | Key | Value |
+|---|---|---|
+| `ecommerce.orders` (3 partitions) | order id | `OrderPlaced` as JSON, no type headers |
+
+Delivery is at least once: consumers must be idempotent. The contract only grows: fields are
+added, never renamed or removed.
+
 ## API
 
 | | |
@@ -43,10 +55,12 @@ The dealer always comes from the access token (`preferred_username` plus the ten
 ## Run
 
 ```bash
-docker compose up -d          # Postgres 18 on :5434
+docker compose up -d          # Postgres 18 on :5434, Kafka 4.4 on :9092
 ./mvnw verify                 # Spotless, unit tests, module check, Testcontainers ITs (Docker needed)
 ./scripts/setup-identity.sh   # once: client, roles and dealers in tenant acme (Tenant API)
 ./mvnw spring-boot:run        # :8085; needs identity-provider's issuer reachable
+# or the app as a container, from the jar verify just tested:
+docker compose --profile app up -d --build
 ```
 
 Then open http://localhost:8085/swagger-ui.html, **Authorize**, and log in as a dealer
@@ -56,3 +70,4 @@ Then open http://localhost:8085/swagger-ui.html, **Authorize**, and log in as a 
 
 1. [Sprint 1 – Modules, ordering and the outbox](docs/sprint-1.adoc)
 2. [Sprint 2 – Real dealers, real tokens: Swagger UI with PKCE](docs/sprint-2.adoc)
+3. [Sprint 3 – OrderPlaced leaves the modulith: Kafka from the outbox](docs/sprint-3.adoc)

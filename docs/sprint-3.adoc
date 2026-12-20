@@ -1,0 +1,166 @@
+= Sprint 3 – OrderPlaced leaves the modulith: Kafka from the outbox
+:toc:
+:icons: font
+
+== What this sprint builds
+
+Until now `OrderPlaced` lived inside the application: `ordering` published it, `invoicing`
+listened. Now the same event also goes to Kafka, for services that do not exist yet
+(acme-logistic, acme-reporting's loader). The code change is one annotation.
+
+[source]
+----
+ POST /v1/orders
+   │  one transaction ─────────────────────────────────────┐
+   │   ordering.orders + order_line                        │
+   │   event_publication: OrderPlaced → invoicing listener │  both rows, or none
+   │   event_publication: OrderPlaced → Kafka externalizer │
+   │  ───────────────────────────────────────── commit ────┘
+   ▼ after commit, asynchronously
+ invoicing (in-process)           Kafka externalizer
+   └ invoice, row completed         └ send to topic ecommerce.orders, key = order id
+                                      broker acks ─► row completed
+                                      broker down ─► row stays incomplete, sent again later
+----
+
+Four ideas to take away:
+
+. *Externalizing is just another listener.* `@Externalized` adds the Kafka externalizer as one
+  more listener of `OrderPlaced`, with its own row in `event_publication`. So the outbox you
+  built in Sprint 1 now guarantees Kafka delivery too: no message for an order that rolled back,
+  and no lost message for an order that committed.
+. *At least once, not exactly once.* If the broker received the message but the app died before
+  marking the row complete, the message is sent again after a restart. Consumers must be
+  idempotent, as `invoicing` already is ("is there already an invoice for this order?").
+. *The key decides the order.* Kafka keeps order only within a partition. The key is the order
+  id, so every future event of one order (placed, cancelled, shipped…) lands on the same
+  partition, in order. Different orders spread over the 3 partitions.
+. *The event is a public contract now.* Other teams will parse this JSON. Add fields, never rename
+  or remove them. A breaking change is a new event on a new topic.
+
+== The contract
+
+Topic `ecommerce.orders`, 3 partitions, key = order id (string), value = JSON, no type headers:
+
+[source,json]
+----
+{
+  "orderId": "19ab00f8-5035-457d-8222-4cdadb7a3ba8",
+  "customerCode": "DNN",
+  "dealerCode": "DNN-34-0012",
+  "placedAt": "2026-12-20T20:18:56.591802Z",
+  "total": 738.00,
+  "lines": [
+    { "lineId": "3c51bb1c-…", "sku": "DNN-YOG-001", "quantity": 10, "unitPrice": 45.00, "lineTotal": 450.00 },
+    { "lineId": "babb9f8b-…", "sku": "DNN-AYR-001", "quantity": 24, "unitPrice": 12.00, "lineTotal": 288.00 }
+  ]
+}
+----
+
+What makes it so:
+
+[cols="2,3", options="header"]
+|===
+| Where | What
+
+| `OrderPlaced`
+| `@Externalized("ecommerce.orders::#{#this.orderId().toString()}")`: topic `::` key (SpEL)
+
+| `OrderingTopics`
+| `NewTopic` with 3 partitions; the broker has `auto.create.topics.enable=false`
+
+| `application.yml`
+| `JacksonJsonSerializer` (Jackson 3), `spring.json.add.type.headers: false`, `acks: all`, and
+  short timeouts (`max.block.ms`, `request.timeout.ms`, `delivery.timeout.ms`) so a dead broker
+  shows up in seconds
+
+| `OrderPlacedExternalizationIT`
+| Kafka in Testcontainers: exactly one message for the order, right key, plain JSON, ISO date
+|===
+
+== Step 1 – Build and test
+
+The app changed (new dependencies, a new listener), so stop it in the IDE first.
+
+[source,bash]
+----
+docker compose up -d          # now Postgres and Kafka
+docker compose ps             # kafka ... (healthy) after ~15 s
+./mvnw spotless:apply
+./mvnw verify
+----
+
+Failsafe now starts Postgres *and* Kafka containers. Expect `OrderPlacedExternalizationIT` next
+to `OrderFlowIT` and `OpenApiIT`, all green.
+
+== Step 2 – Watch the topic
+
+Terminal 1, a consumer that prints partition, key and headers:
+
+[source,bash]
+----
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic ecommerce.orders --from-beginning \
+  --property print.partition=true --property print.key=true --property print.headers=true
+----
+
+Terminal 2: start the app (IDE or `./mvnw spring-boot:run`), then in Swagger UI place an order as
+`dnn-34-0012`. Terminal 1 prints one line:
+
+[source]
+----
+Partition:1	NO_HEADERS	19ab00f8-…	{"orderId":"19ab00f8-…","customerCode":"DNN",…}
+----
+
+`NO_HEADERS`: no `__TypeId__` with a Java class name in it. Place a few more orders and watch
+the partition change from order to order. The topic itself:
+
+[source,bash]
+----
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+  --describe --topic ecommerce.orders
+----
+
+== Step 3 – The outbox at work: Kafka down
+
+. `docker compose stop kafka`
+. Place an order in Swagger UI: still *201*. The order committed; it does not depend on Kafka.
+. `GET /v1/invoices`: the invoice is there too. The in-process listener does not need Kafka.
+. Within ~20 s the app logs a timeout from the Kafka producer. Look at the outbox (right away
+  or after the timeout, the row is incomplete either way):
++
+[source,bash]
+----
+docker compose exec postgres psql -U ecommerce -d ecommerce -c \
+  "select listener_id, publication_date, completion_date from event_publication
+   order by publication_date desc limit 4;"
+----
++
+The newest order has two rows: the invoicing listener's is complete, the externalizer's has an
+empty `completion_date`.
+. `docker compose start kafka`, wait for *healthy*, then restart the app.
+  `republish-outstanding-events-on-restart: true` sends the incomplete publication again. The
+  consumer in terminal 1 (start it again) prints the order, and the row gets its
+  `completion_date`.
+
+That is the whole point of the outbox: the order and the promise to publish it are committed
+together, and the promise is kept later.
+
+== Step 4 – The app as a container
+
+The image holds the jar that passed `verify`, like identity-provider's and metrics-api's:
+
+[source,bash]
+----
+./mvnw verify                              # builds target/acme-ecommerce-0.1.0.jar
+docker compose --profile app up -d --build # stop the IDE app first: same port 8085
+docker compose logs -f app
+----
+
+Swagger UI is at the same address. Inside compose the app reaches Kafka as `kafka:19092` (the
+second listener) and the issuer through `host-gateway`.
+
+== Next: Sprint 4
+
+The first consumer: acme-logistic's shipment service reads `ecommerce.orders` and plans a delivery
+per order, idempotently. Or acme-reporting's loader turns order lines into `order_line_fact`.
