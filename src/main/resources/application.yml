@@ -15,6 +15,22 @@ spring:
     url: ${ECOMMERCE_DB_URL:jdbc:postgresql://localhost:5434/ecommerce}
     username: ${ECOMMERCE_DB_USER:ecommerce}
     password: ${ECOMMERCE_DB_PASSWORD:ecommerce}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # Serialization is left to Spring Modulith's defaults: its JSON message converter turns the
+    # event into JSON bytes (Jackson 3) and sends them with a ByteArraySerializer. The key (the
+    # order id) is a String. Don't set a JSON value-serializer here: it would encode those bytes
+    # a second time, into a base64 string.
+    producer:
+      # The broker confirms only after the record is safely written (with one broker: written).
+      acks: all
+      properties:
+        # With the broker down, give up within ~20 s instead of the defaults (60 s to wait for
+        # metadata, 120 s to deliver). The publication stays incomplete in event_publication and
+        # is sent again later (see republish-outstanding-events-on-restart below).
+        "[max.block.ms]": 10000
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 20000
   modulith:
     events:
       jdbc:
