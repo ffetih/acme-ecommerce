@@ -54,7 +54,9 @@ class OrderControllerTest {
     @Test
     @DisplayName("No token: 401, and nothing is ordered")
     void noToken() throws Exception {
-        mockMvc.perform(post("/v1/orders").contentType(MediaType.APPLICATION_JSON).content("{\"lines\":[]}"))
+        mockMvc.perform(post("/v1/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lines\":[]}"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(orders);
     }

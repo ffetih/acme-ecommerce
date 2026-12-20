@@ -85,7 +85,10 @@ class OrderFlowIT {
         Order istanbul = orders.place(DNN_34_0012, List.of(new RequestedLine("DNN-MLK-001", 5)));
         Order ankara = orders.place(DNN_06_0003, List.of(new RequestedLine("DNN-MLK-001", 7)));
 
-        assertThat(orders.ordersOf(DNN_06_0003)).extracting(Order::id).contains(ankara.id()).doesNotContain(istanbul.id());
+        assertThat(orders.ordersOf(DNN_06_0003))
+                .extracting(Order::id)
+                .contains(ankara.id())
+                .doesNotContain(istanbul.id());
         assertThat(orders.orderOf(DNN_06_0003, istanbul.id())).isEmpty();
     }
 }

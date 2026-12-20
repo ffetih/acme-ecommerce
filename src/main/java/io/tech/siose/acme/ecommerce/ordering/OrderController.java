@@ -67,8 +67,7 @@ class OrderController {
 
     record RequestLine(String sku, Integer quantity) {}
 
-    record OrderView(
-            UUID id, String dealer, String status, Instant placedAt, BigDecimal total, List<LineView> lines) {
+    record OrderView(UUID id, String dealer, String status, Instant placedAt, BigDecimal total, List<LineView> lines) {
 
         static OrderView of(Order order) {
             return new OrderView(

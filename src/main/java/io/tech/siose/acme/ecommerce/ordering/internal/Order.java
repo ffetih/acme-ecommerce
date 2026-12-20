@@ -22,4 +22,6 @@ public record Order(
         OrderStatus status,
         Instant placedAt,
         BigDecimal total,
-        @MappedCollection(idColumn = "order_id", keyColumn = "line_no") List<OrderLine> lines) {}
+
+        @MappedCollection(idColumn = "order_id", keyColumn = "line_no")
+        List<OrderLine> lines) {}

@@ -26,8 +26,8 @@ class InvoiceController {
     @GetMapping("/v1/invoices")
     List<InvoiceView> mine(@AuthenticationPrincipal Jwt jwt) {
         return invoices.findByDealerCodeOrderByIssuedAtDesc(dealers.from(jwt).code()).stream()
-                .map(invoice -> new InvoiceView(
-                        invoice.number(), invoice.orderId(), invoice.total(), invoice.issuedAt()))
+                .map(invoice ->
+                        new InvoiceView(invoice.number(), invoice.orderId(), invoice.total(), invoice.issuedAt()))
                 .toList();
     }
 
